@@ -24,8 +24,25 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Show environment
+        shell: bash
+        run: |
+          java -version 2>&1 | head -1
+          gradle --version | head -5
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -R . | head -50
+
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Report the real error
+        if: failure()
+        shell: bash
+        run: |
+          if [ ! -f build.log ]; then echo "::error::Gradle never ran - an earlier step failed"; exit 0; fi
+          grep -m 10 -E "^e: |error:|What went wrong|Execution failed|Could not |not found|Unresolved" build.log | sed 's/^/::error::/'
+          tail -n 25 build.log | sed 's/^/::error::/' | head -10
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -33,3 +50,11 @@ jobs:
           name: phone-agent-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
